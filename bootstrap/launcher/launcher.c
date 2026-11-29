@@ -203,17 +203,25 @@ static int under(const char *p, size_t pl, const char *d, size_t dl)
 	return pl >= dl && memcmp(p, d, dl) == 0 && (pl == dl || p[dl] == '/');
 }
 
-// Guest path g (length gl; 0 is the root) to its host path in out: through the
-// bind with the longest guest path containing g, as proot's
-// substitute_binding(GUEST); outside every bind, the host path is g itself
-// (proot's rootfs is "/"). Returns the length or -ENAMETOOLONG.
-static long to_host(const char *g, size_t gl, char *out)
+// The bind with the longest guest path containing the guest path g (length
+// gl; 0 is the root), or 0 outside every bind.
+static const struct bind *guest_bind(const char *g, size_t gl)
 {
 	const struct bind *b = 0;
 	for (int i = 0; i < g_nbinds; i++)
 		if (under(g, gl, g_binds[i].guest, g_binds[i].glen) &&
 		    (!b || g_binds[i].glen > b->glen))
 			b = &g_binds[i];
+	return b;
+}
+
+// Guest path g (length gl; 0 is the root) to its host path in out: through
+// guest_bind, as proot's substitute_binding(GUEST); outside every bind, the
+// host path is g itself (proot's rootfs is "/"). Returns the length or
+// -ENAMETOOLONG.
+static long to_host(const char *g, size_t gl, char *out)
+{
+	const struct bind *b = guest_bind(g, gl);
 	const char *h = "", *rest = g;
 	size_t hl = 0, rl = gl;
 	if (b) {
@@ -1022,6 +1030,255 @@ static int fix(unsigned long *r, int da, int pa, int follow, char *buf)
 			return;                     \
 	} while (0)
 
+// openat2's struct open_how resolve flags (linux/openat2.h).
+#define RESOLVE_NO_XDEV 0x01
+#define RESOLVE_NO_MAGICLINKS 0x02
+#define RESOLVE_NO_SYMLINKS 0x04
+#define RESOLVE_BENEATH 0x08
+#define RESOLVE_IN_ROOT 0x10
+#define RESOLVE_CACHED 0x20
+
+static void openat2_unsupported(const char *what, const char *path)
+{
+	out(2, "launcher: openat2 with RESOLVE_* across a bind: ");
+	out(2, what);
+	out(2, path);
+	out(2, "\n");
+}
+
+// openat2(dirfd, path, how) with RESOLVE_* flags (how->resolve). The kernel
+// has to do the walk itself to enforce them, but it walks the host tree, in
+// which a bind's guest path does not exist (nix 2.35 opens "/" and then
+// "nix/var/nix/..." beneath it). So the path is followed lexically in the
+// guest view, from "/" or the guest path of dirfd, and split where it
+// crosses a bind: at a name that enters one and at a ".." that leaves one.
+// Each piece in between goes to the kernel relative to an fd of the host
+// directory it starts in, with RESOLVE_BENEATH so that the kernel never
+// leaves that directory, where the host and guest views agree. The fd is
+// that of dirfd, or one opened here by the host path of the directory where
+// the walk crossed (closed again before returning). A ".." that climbs above
+// the start of a piece is followed here the same way. The pieces before the
+// last crossing are opened O_PATH|O_DIRECTORY with RESOLVE_NO_SYMLINKS, the
+// last one with the caller's flags; when the walk ends on a crossing (the
+// path names a bind's guest path), its host path is opened directly. As in
+// the kernel's guest walk:
+// - RESOLVE_BENEATH: a ".." above dirfd fails with EXDEV, an absolute path
+//   too (left to the kernel);
+// - RESOLVE_IN_ROOT: a ".." at dirfd stays there, an absolute path starts at
+//   dirfd;
+// - RESOLVE_NO_XDEV: crossing a bind fails with EXDEV (a bind is a mount
+//   point in the guest view);
+// - RESOLVE_NO_SYMLINKS, RESOLVE_NO_MAGICLINKS, RESOLVE_CACHED: the kernel
+//   enforces them in every piece.
+// Limits: the lexical walk is the guest walk only without symlinks before the
+// last crossing, so a symlink there fails with ELOOP and an error (as it
+// would anyway with RESOLVE_NO_SYMLINKS, which nix uses). In the last piece
+// the kernel follows symlinks, but only beneath the directory it starts in:
+// one that leaves it (an absolute "/nix/..." target, or ".." out of the
+// bind) fails with EXDEV and an error, where the guest walk might have gone
+// on. A path that crosses no bind lexically goes to the kernel unchanged,
+// which follows its symlinks in the host view: one that leads into a bind
+// (a relative one followed by a bind's name, or an absolute "/nix/..."
+// target, unless RESOLVE_BENEATH rejects it) is not translated.
+// Returns 1 for "unchanged", else 0 with the result in *ret. pb and hb
+// (PATHBUF) are scratch.
+static __attribute__((noinline)) int openat2_binds(long dirfd, const char *path, const uint64_t *how,
+						   char *pb, char *hb, long *ret)
+{
+	uint64_t res = how[2];
+	if ((res & ~(uint64_t)0x3f) || ((res & RESOLVE_BENEATH) && (res & RESOLVE_IN_ROOT)))
+		return 1;  // the kernel's EINVAL
+	size_t pl = zlen(path);
+	if (pl >= PATHBUF)
+		return 1;  // the kernel's ENAMETOOLONG
+	int root = path[0] == '/' && !(res & RESOLVE_IN_ROOT);  // the walk starts at "/"
+	if (root && (res & RESOLVE_BENEATH))
+		return 1;  // the kernel's EXDEV
+	// Only a bind's name or ".." can cross a bind.
+	int maybe = 0;
+	for (const char *p = path; *p && !maybe;) {
+		while (*p == '/')
+			p++;
+		const char *c = p;
+		while (*p && *p != '/')
+			p++;
+		size_t cl = (size_t)(p - c);
+		maybe = (cl == 2 && c[0] == '.' && c[1] == '.') || (cl && bind_name(c, cl));
+	}
+	if (!maybe)
+		return 1;
+	char g[PATHBUF];
+	size_t g0 = 0;
+	if (!root) {
+		long n = guest_base(dirfd, g);
+		if (n < 0)
+			return 1;  // the kernel's own error for dirfd
+		g0 = (size_t)n;
+	}
+	memcpy(hb, g, g0);  // the second pass starts from it again
+
+	// First pass (dry): does the walk cross a bind at all? Second: walk it.
+	for (int dry = 1;; dry = 0) {
+		memcpy(pb, path, pl + 1);
+		memcpy(g, hb, g0);
+		size_t gl = g0;
+		char *s = pb, *p;  // the start of the current piece, the scan
+		while (*s == '/')
+			s++;
+		p = s;
+		long cur = dirfd, e = 0;
+		int own = 0, pend = 0, crossed = 0;  // pend: cur is to be opened from hb
+		long depth = 0, sdepth = 0;  // below dirfd, below the piece start
+		if (root && !dry) {
+			hb[0] = '/';
+			hb[1] = 0;
+			pend = 1;
+		}
+		for (;;) {
+			while (*p == '/')
+				p++;
+			if (!*p)
+				break;
+			char *c = p;
+			while (*p && *p != '/')
+				p++;
+			size_t cl = (size_t)(p - c);
+			char *q = p;
+			while (*q == '/')
+				q++;
+			int cross, move = 1;
+			if (cl == 1 && c[0] == '.')
+				continue;
+			if (cl == 2 && c[0] == '.' && c[1] == '.') {
+				if (!depth && (res & RESOLVE_BENEATH)) {
+					if (dry)
+						return 1;  // the kernel's EXDEV, before any bind
+					e = -EXDEV;
+					goto done;
+				}
+				if ((!depth && (res & RESOLVE_IN_ROOT)) || !gl) {
+					cross = move = 0;  // ".." stays where it is
+				} else {
+					const struct bind *b = guest_bind(g, gl);
+					while (gl && g[gl - 1] != '/')
+						gl--;
+					if (gl)
+						gl--;
+					depth--;
+					cross = guest_bind(g, gl) != b;
+					if (!cross && sdepth) {
+						sdepth--;
+						continue;
+					}
+				}
+			} else {
+				const struct bind *b = guest_bind(g, gl);
+				if (gl + 1 + cl >= PATHBUF) {
+					if (dry)
+						return 1;
+					e = -ENAMETOOLONG;
+					goto done;
+				}
+				g[gl++] = '/';
+				memcpy(g + gl, c, cl);
+				gl += cl;
+				depth++;
+				cross = guest_bind(g, gl) != b;
+				if (!cross) {
+					sdepth++;
+					continue;
+				}
+			}
+			if (dry) {
+				if (cross) {
+					crossed = 1;
+					break;
+				}
+				continue;
+			}
+			if (cross && (res & RESOLVE_NO_XDEV)) {
+				e = -EXDEV;
+				goto done;
+			}
+			// The piece up to this component, checked by the kernel.
+			*c = 0;
+			if (*s) {
+				uint64_t h[3] = { O_PATH | O_DIRECTORY | O_CLOEXEC, 0,
+						  (res & (RESOLVE_NO_XDEV | RESOLVE_NO_MAGICLINKS | RESOLVE_CACHED)) |
+							  RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH };
+				long fd;
+				if (pend) {
+					fd = SYS4(SYS_openat, AT_FDCWD, hb, O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+					if (fd < 0) {
+						e = fd;
+						goto done;
+					}
+					if (own)
+						SYS1(SYS_close, cur);
+					cur = fd;
+					own = 1;
+					pend = 0;
+				}
+				fd = SYS4(SYS_openat2, cur, s, h, sizeof h);
+				if (fd == -ELOOP && !(res & RESOLVE_NO_SYMLINKS))
+					openat2_unsupported("a symlink on the way to a bind is not followed: ", path);
+				if (fd < 0) {
+					e = fd;
+					goto done;
+				}
+				if (own)
+					SYS1(SYS_close, cur);
+				cur = fd;
+				own = 1;
+			}
+			if (move) {
+				long hl = to_host(g, gl, hb);
+				if (hl < 0) {
+					e = hl;
+					goto done;
+				}
+				pend = 1;
+			}
+			s = q;
+			sdepth = 0;
+		}
+		if (dry) {
+			if (crossed)
+				continue;  // crosses a bind: walk it
+			return 1;
+		}
+		if (!*s && pend) {
+			// Ends on a crossing: its host path itself, which is not
+			// part of the guest walk.
+			uint64_t h[3] = { how[0], how[1], res & RESOLVE_CACHED };
+			e = SYS4(SYS_openat2, AT_FDCWD, hb, h, sizeof h);
+			goto done;
+		}
+		if (pend) {
+			long fd = SYS4(SYS_openat, AT_FDCWD, hb, O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+			if (fd < 0) {
+				e = fd;
+				goto done;
+			}
+			if (own)
+				SYS1(SYS_close, cur);
+			cur = fd;
+			own = 1;
+		}
+		{
+			uint64_t h[3] = { how[0], how[1], (res & ~(uint64_t)RESOLVE_IN_ROOT) | RESOLVE_BENEATH };
+			e = SYS4(SYS_openat2, cur, *s ? s : ".", h, sizeof h);
+			if (e == -EXDEV && !(res & (RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV)))
+				openat2_unsupported("a symlink that leaves a bind's directory is not followed: ", path);
+		}
+	done:
+		if (own)
+			SYS1(SYS_close, cur);
+		*ret = e;
+		return 0;
+	}
+}
+
 #define SUN_PATH 108  // sizeof sun_path
 static char g_sock[PATHBUF];  // host path of the socket directory links
 static size_t g_socklen;
@@ -1193,19 +1450,13 @@ static __attribute__((noinline)) void handle(unsigned long *r, long nr, void *ct
 	}
 	case SYS_openat2: {
 		// struct open_how { u64 flags, mode, resolve; }. With RESOLVE_*
-		// flags the kernel must do the walk itself to enforce them, so
-		// an absolute path is only translated lexically (to_host): a
-		// "/nix"-absolute symlink inside it is then not re-translated.
+		// flags the kernel must do the walk itself: see openat2_binds.
 		const uint64_t *how = (const uint64_t *)r[2];
 		if (how && r[3] >= 24 && how[2]) {
-			const char *p = (const char *)r[1];
-			if (p && p[0] == '/') {
-				long e = to_host(p, zlen(p), b1);
-				if (e < 0) {
-					r[0] = (unsigned long)e;
-					return;
-				}
-				r[1] = (unsigned long)b1;
+			long e;
+			if (r[1] && !openat2_binds((long)(int)r[0], (const char *)r[1], how, b1, b2, &e)) {
+				r[0] = (unsigned long)e;
+				return;
 			}
 			break;
 		}
