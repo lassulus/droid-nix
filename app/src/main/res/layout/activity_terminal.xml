@@ -36,6 +36,13 @@
             android:layout_weight="1"
             android:choiceMode="singleChoice" />
 
+        <Button
+            android:id="@+id/desktop"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/desktop" />
+
         <LinearLayout
             style="?android:attr/buttonBarStyle"
             android:layout_width="match_parent"

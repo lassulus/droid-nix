@@ -141,6 +141,11 @@ public final class TerminalActivity extends Activity implements ServiceConnectio
             drawer.closeDrawers();
             return true;
         });
+        // For launchers that show only one icon per app.
+        findViewById(R.id.desktop).setOnClickListener(v -> {
+            startActivity(new Intent(this, DesktopActivity.class));
+            drawer.closeDrawers();
+        });
         findViewById(R.id.new_session).setOnClickListener(v -> newSession(false));
         findViewById(R.id.new_session).setOnLongClickListener(v -> {
             newSession(true);

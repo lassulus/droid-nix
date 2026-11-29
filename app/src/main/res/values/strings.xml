@@ -18,6 +18,7 @@
     <string name="run_command_permission_label">Run commands in droid-nix</string>
     <string name="run_command_permission_description">execute arbitrary commands in droid-nix</string>
     <string name="keyboard">Keyboard</string>
+    <string name="desktop">Desktop</string>
     <string name="new_session">New session</string>
     <string name="failsafe_session">Failsafe session</string>
     <string name="rename_session">Session name</string>
