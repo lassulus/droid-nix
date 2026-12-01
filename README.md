@@ -88,8 +88,8 @@ unpacked, and contains:
 
 - a Nix store with a static Nix 2.34.9 and a static busybox (`/bin/sh`
   for the first login),
-- `/etc` with only what the first switch needs: `nix.conf`, `resolv.conf`,
-  `hosts` and the CA certificates,
+- `/etc` with only what the first switch needs: `nix.conf`, `resolv.conf`
+  (1.1.1.1 and 8.8.8.8, see [DNS](#dns)), `hosts` and the CA certificates,
 - the `login` scripts that run the first-time setup described above.
 
 Everything else (bash, coreutils, the user's packages) comes from
@@ -195,6 +195,22 @@ termux-api-package is installed as `droid-nix-NAME`, and its option is
 to use adb on the phone itself over Wireless debugging
 ([docs/api.md](docs/api.md#adb-to-the-phone-itself)).
 
+### DNS
+
+`/etc/resolv.conf` links to `/data/data/us.lassul.droidnix/files/resolv.conf`,
+which the app (`Dns`) keeps at the DNS servers and search domains of
+Android's default network for droid-nix: the Wi-Fi or mobile network, or a
+VPN that applies to droid-nix, with its own DNS. The app replaces the file
+atomically whenever they change, and glibc rereads it at the next lookup,
+also in running programs. Without a network, or on a network without DNS
+servers, the file keeps the last servers. IPv6 link-local servers are
+written with their interface index (`fe80::1%12`), those without one are
+left out. Until the app has written the file (first start without a
+network, or an app older than the configuration), the activation creates it
+with 1.1.1.1 and 8.8.8.8, as does the bootstrap's `/etc`. A configuration
+that wants fixed servers sets
+`environment.etc."resolv.conf".source = lib.mkForce (pkgs.writeText ...)`.
+
 ### Termux:API
 
 The app carries Termux:API, there is no separate app to install. The
@@ -235,6 +251,7 @@ request, so `droid-nix-location` does not need "Allow all the time".
 | `Installer` | unpacks the bootstrap asset; `~/storage` |
 | `Shell` | the environment, the login, `#!` scripts |
 | `AmServer` | droid-nix-am's socket server (`files/am.sock`) |
+| `Dns` | the DNS servers of Android's default network in `files/resolv.conf` |
 | `OpenReceiver` | droid-nix-open, xdg-open |
 | `HomeDocumentsProvider` | the home directory in Android's Files app and file picker |
 | `RunCommandService`, `BackgroundCommand` | RUN_COMMAND, commands without a terminal |
