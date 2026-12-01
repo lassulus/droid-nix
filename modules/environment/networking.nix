@@ -5,7 +5,7 @@
 # (Copyright (c) 2003-2023 Eelco Dolstra and the Nixpkgs/NixOS contributors,
 #  licensed under MIT License as well)
 
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, androidApp, ... }:
 
 with lib;
 
@@ -13,6 +13,17 @@ let
   cfg = config.networking;
 
   localhostMultiple = any (elem "localhost") (attrValues (removeAttrs cfg.hosts [ "127.0.0.1" "::1" ]));
+
+  # The DNS servers of Android's default network, written by the app
+  # (app/src/main/java/us/lassul/droidnix/Dns.java).
+  androidResolvConf = "${androidApp.dataDir}/files/resolv.conf";
+
+  # Until the app has written it: the bootstrap, and a first start without a
+  # network or with an app older than this module.
+  fallbackResolvConf = pkgs.writeText "resolv.conf" ''
+    nameserver 1.1.1.1
+    nameserver 8.8.8.8
+  '';
 in
 
 {
@@ -96,9 +107,15 @@ in
       # /etc/hosts: Hostname-to-IP mappings.
       hosts.source = pkgs.concatText "hosts" cfg.hostFiles;
 
-      "resolv.conf".text = ''
-        nameserver 1.1.1.1
-        nameserver 8.8.8.8
+      # The bootstrap copies its /etc into the zip, so it cannot link out of the store.
+      "resolv.conf".source = if config.build.initialBuild then fallbackResolvConf else androidResolvConf;
+    };
+
+    build.activation = mkIf (!config.build.initialBuild) {
+      setUpResolvConf = ''
+        if [ ! -e ${androidResolvConf} ]; then
+          cp ${fallbackResolvConf} ${androidResolvConf}
+        fi
       '';
     };
 
