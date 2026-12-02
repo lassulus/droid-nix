@@ -10,8 +10,8 @@ android {
         applicationId "us.lassul.droidnix"
         minSdk project.properties.minSdkVersion.toInteger()
         targetSdk project.properties.targetSdkVersion.toInteger()
-        versionCode 16
-        versionName "0.9.2"
+        versionCode 17
+        versionName "0.9.3"
     }
 
     buildTypes {
