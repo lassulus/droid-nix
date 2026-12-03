@@ -28,10 +28,12 @@ contacts, SMS, ...) make Android ask for it on the first call and print an
 error; allow it and run the command again. `droid-nix-location` also needs
 location turned on, and prints nothing if it gets no fix;
 `droid-nix-location -p network -r last` returns the last known location.
+Location access "only while using the app" is enough: the terminal is in the
+foreground when the command asks.
 
 Other apps (Tasker, ...) can run commands in droid-nix through the
 RUN_COMMAND intent, see
-[RUN_COMMAND in the README](../README.md#run_command-tasker-and-other-apps).
+[Running commands from other apps](run-command.md).
 
 ## adb to the phone itself
 
