@@ -64,8 +64,29 @@ at boot.
 `disable-hardware-keyboard-shortcuts` and
 `shortcut.{create,next,previous,rename}-session`.
 
-Colors and font come from `terminal.colors` and `terminal.font` in the
-configuration. `droid-nix-reload-settings` applies changes to the running app.
+The font comes from `terminal.font` in the configuration, the colors from
+`terminal.darkColors` and `terminal.lightColors` (`background`, `foreground`,
+`cursor`, `color0`-`color15`). The terminal follows the system's dark mode:
+in light mode it uses `terminal.lightColors`, in dark mode
+`terminal.darkColors`, and switches while it is open. Without
+`terminal.lightColors`, `terminal.darkColors` is used in both modes; without
+`terminal.darkColors`, Termux's default colors. `terminal.colors` is another
+name for `terminal.darkColors`.
+
+```nix
+  terminal.darkColors = {
+    background = "#000000";
+    foreground = "#FFFFFF";
+  };
+  terminal.lightColors = {
+    background = "#FFFFFF";
+    foreground = "#000000";
+    cursor = "#000000";
+  };
+```
+
+`droid-nix-reload-settings` applies changes to the running app.
+
 
 ## DNS
 

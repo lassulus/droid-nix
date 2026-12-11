@@ -44,6 +44,20 @@ under "More details").
 | `RunCommandService`, `BackgroundCommand` | RUN_COMMAND, commands without a terminal |
 | `BootReceiver` | starts the services (a login without a session) at boot |
 
+## Colors
+
+`modules/terminal.nix` links `terminal.darkColors` to
+`~/.droid-nix/colors.properties` and `terminal.lightColors` to
+`~/.droid-nix/colors-light.properties`. `TerminalActivity.loadColors` reads
+`colors-light.properties` when the night bits of `uiMode` are
+`UI_MODE_NIGHT_NO` and the file exists, else `colors.properties`, into
+`TerminalColors.COLOR_SCHEME`, resets the colors of all sessions and paints
+the window behind the system bars with the background. The activity has
+`uiMode` in `configChanges`, so a switch of the system theme does not
+recreate it: `onConfigurationChanged` calls `loadColors` when the night bits
+changed. The dialogs and menus follow the system theme on their own
+(`ThemeUtils`, `NightMode.SYSTEM`).
+
 ## DNS
 
 `/etc/resolv.conf` links to `files/resolv.conf`
