@@ -46,8 +46,33 @@ with lib; let
   keyJSON = k: if builtins.isString k then k else lib.mapAttrs (_: keyJSON) (lib.filterAttrs (_: v: v != null) k);
   allKeys = lib.concatMap (k: [ k ] ++ lib.optional (!builtins.isString k && k.popup or null != null) k.popup)
     (lib.concatLists (if cfg.settings.extra-keys == null then [ ] else cfg.settings.extra-keys));
+  colorsOption = mode: mkOption {
+    default = { };
+    type = types.lazyAttrsOf types.str;
+    example = lib.literalExpression ''
+      {
+        background = "#000000";
+        foreground = "#FFFFFF";
+        cursor = "#FFFFFF";
+      }
+    '';
+    description = ''
+      Colorscheme used for the terminal ${mode}.
+      Acceptable attribute names are:
+      `background`, `foreground`, `cursor` and `color0`-`color15`.
+    '';
+  };
+  colorsAssertion = name: {
+    assertion = builtins.all validColorname (attrNames cfg.${name});
+    message = ''
+      `terminal.${name}` only accepts the following attributes:
+      `background`, `foreground`, `cursor` and `color0`-`color15`.
+    '';
+  };
 in
 {
+  imports = [ (lib.mkAliasOptionModule [ "terminal" "colors" ] [ "terminal" "darkColors" ]) ];
+
   ###### interface
 
   options = {
@@ -62,22 +87,10 @@ in
           Font used for the terminal.
         '';
       };
-      colors = mkOption {
-        default = { };
-        type = types.lazyAttrsOf types.str;
-        example = lib.literalExpression ''
-          {
-            background = "#000000";
-            foreground = "#FFFFFF";
-            cursor = "#FFFFFF";
-          }
-        '';
-        description = ''
-          Colorscheme used for the terminal.
-          Acceptable attribute names are:
-          `background`, `foreground`, `cursor` and `color0`-`color15`.
-        '';
-      };
+      darkColors = colorsOption
+        "in dark mode, and in light mode without `terminal.lightColors`; unset, Termux's default colors. `terminal.colors` is the same option";
+      lightColors = colorsOption
+        "while the system is in light mode; unset, `terminal.darkColors` is used there too";
       settings = mkOption {
         default = { };
         type = types.submodule {
@@ -120,13 +133,8 @@ in
       assertion = builtins.all (k: builtins.isString k || (k.key == null) != (k.macro == null)) allKeys;
       message = "Each key in `terminal.settings.extra-keys` needs exactly one of `key` or `macro`.";
     }
-    {
-      assertion = builtins.all validColorname (attrNames cfg.colors);
-      message = ''
-        `terminal.colors` only accepts the following attributes:
-        `background`, `foreground`, `cursor` and `color0`-`color15`.
-      '';
-    }];
+    (colorsAssertion "darkColors")
+    (colorsAssertion "lightColors")];
 
     build.activation =
       let
@@ -140,13 +148,44 @@ in
 
         inherit (lib.generators) toKeyValue;
 
-        colors = pkgs.writeTextFile {
-          name = "colors.properties";
-          text = toKeyValue { } cfg.colors;
-        };
-        colorsTarget = "${configDir}/colors.properties";
-        colorsBackup = "${configDir}/colors.properties.bak";
-        colorsPath = "${config.build.installationDir}/${colors}";
+        # ~/.droid-nix/<name> links to the store file `file`; a file that is not
+        # a link is moved to <name>.bak first. With `file` null, the link is
+        # removed and <name>.bak restored.
+        linkConfigFile = key: name: file:
+          let
+            target = "${configDir}/${name}";
+            backup = "${target}.bak";
+          in
+          if file != null
+          then {
+            "link${key}" = ''
+              mkdir -p "${configDir}"
+              if [ -e "${target}" ] && ! [ -L "${target}" ]; then
+                mv "${target}" "${backup}"
+                echo "${target} has been moved to ${backup}"
+              fi
+              ln -sf "${config.build.installationDir}/${file}" "${target}"
+            '';
+          }
+          else {
+            "unlink${key}" = ''
+              if [ -e "${target}" ] && [ -L "${target}" ]; then
+                rm "${target}"
+                if [ -e "${backup}" ]; then
+                  mv "${backup}" "${target}"
+                  echo "${target} has been restored from backup"
+                else
+                  if rm -d "${configDir}" 2>/dev/null
+                  then
+                    echo "removed empty ${configDir}"
+                  fi
+                fi
+              fi
+            '';
+          };
+        colorsFile = name: colors:
+          if colors == { } then null
+          else pkgs.writeTextFile { inherit name; text = toKeyValue { } colors; };
 
         settings = settingsFormat.generate "droid-nix.properties" (
           lib.filterAttrs (_: v: v != null) (
@@ -188,35 +227,8 @@ in
           '';
         }
       )
-      // (
-        if (cfg.colors != { })
-        then {
-          linkColors = ''
-            mkdir -p "${configDir}"
-            if [ -e "${colorsTarget}" ] && ! [ -L "${colorsTarget}" ]; then
-              mv "${colorsTarget}" "${colorsBackup}"
-              echo "${colorsTarget} has been moved to ${colorsBackup}"
-            fi
-            ln -sf "${colorsPath}" "${colorsTarget}"
-          '';
-        }
-        else {
-          unlinkColors = ''
-            if [ -e "${colorsTarget}" ] && [ -L "${colorsTarget}" ]; then
-              rm "${colorsTarget}"
-              if [ -e "${colorsBackup}" ]; then
-                mv "${colorsBackup}" "${colorsTarget}"
-                echo "${colorsTarget} has been restored from backup"
-              else
-                if rm -d "${configDir}" 2>/dev/null
-                then
-                  echo "removed empty ${configDir}"
-                fi
-              fi
-            fi
-          '';
-        }
-      )
+      // linkConfigFile "Colors" "colors.properties" (colorsFile "colors.properties" cfg.darkColors)
+      // linkConfigFile "LightColors" "colors-light.properties" (colorsFile "colors-light.properties" cfg.lightColors)
       // (
         if (lib.filterAttrs (_: v: v != null) cfg.settings != { })
         then {
