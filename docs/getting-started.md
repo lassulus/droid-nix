@@ -82,8 +82,8 @@ The volume down key is Ctrl, volume up with WASD gives the arrow keys.
 
 The extra keys, the cursor and the like are set in
 `~/.droid-nix/droid-nix.properties` with Termux's `termux.properties` keys
-(see [Configuration](configuration.md#terminal-settings)), the colors and font with `terminal.colors` and
-`terminal.font` in the configuration.
+(see [Configuration](configuration.md#terminal-settings)), the colors and font with `terminal.darkColors`,
+`terminal.lightColors` and `terminal.font` in the configuration.
 
 Your home directory also shows up as "droid-nix" in Android's Files app and
 in the file picker of other apps.
