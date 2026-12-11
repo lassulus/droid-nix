@@ -15,6 +15,7 @@ import android.content.SharedPreferences;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -90,6 +91,8 @@ public final class TerminalActivity extends Activity implements ServiceConnectio
     private ListView sessionListView;
     private SharedPreferences preferences;
     private int fontSize;
+    /** The night mode bits of uiMode the colors were loaded for. */
+    private int nightMode;
 
     private final BroadcastReceiver reloadReceiver = new BroadcastReceiver() {
         @Override
@@ -484,7 +487,7 @@ public final class TerminalActivity extends Activity implements ServiceConnectio
     }
 
     /**
-     * Loads ~/.droid-nix: droid-nix.properties, colors.properties and font.ttf
+     * Loads ~/.droid-nix: droid-nix.properties, font.ttf and the colors
      * (modules/terminal.nix).
      */
     void reload() {
@@ -509,8 +512,24 @@ public final class TerminalActivity extends Activity implements ServiceConnectio
         terminalView.setTerminalCursorBlinkerRate(blinkRate != null ? blinkRate : 0);
         terminalView.setTerminalCursorBlinkerState(true, true);
 
+        File font = new File(Props.file(this).getParentFile(), "font.ttf");
+        try {
+            terminalView.setTypeface(font.exists() ? Typeface.createFromFile(font) : Typeface.MONOSPACE);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, font + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        loadColors();
+    }
+
+    /**
+     * Gives all sessions the colors of colors-light.properties in light mode if
+     * that exists, else of colors.properties.
+     */
+    void loadColors() {
+        nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         File directory = Props.file(this).getParentFile();
-        File colorsFile = new File(directory, "colors.properties");
+        File colorsFile = new File(directory, "colors-light.properties");
+        if (nightMode != Configuration.UI_MODE_NIGHT_NO || !colorsFile.exists()) colorsFile = new File(directory, "colors.properties");
         Properties colors = new Properties();
         try {
             if (colorsFile.exists()) try (InputStream in = new FileInputStream(colorsFile)) {
@@ -525,14 +544,14 @@ public final class TerminalActivity extends Activity implements ServiceConnectio
             session.getEmulator().mColors.reset();
             session.getEmulator().setCursorStyle();
         }
-
-        File font = new File(directory, "font.ttf");
-        try {
-            terminalView.setTypeface(font.exists() ? Typeface.createFromFile(font) : Typeface.MONOSPACE);
-        } catch (RuntimeException e) {
-            Toast.makeText(this, font + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
         updateBackground();
+    }
+
+    /** uiMode is in configChanges: switching between light and dark mode only reloads the colors. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (service != null && (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) != nightMode) loadColors();
     }
 
     /** The window behind the system bars gets the terminal's background color. */
