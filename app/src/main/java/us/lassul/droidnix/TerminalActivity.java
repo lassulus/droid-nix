@@ -38,10 +38,12 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 
 import com.termux.terminal.TerminalColors;
@@ -554,11 +556,21 @@ public final class TerminalActivity extends Activity implements ServiceConnectio
         if (service != null && (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) != nightMode) loadColors();
     }
 
-    /** The window behind the system bars gets the terminal's background color. */
+    /**
+     * The window behind the system bars gets the terminal's background color, the
+     * bars dark icons on a light background, the extra keys the foreground color
+     * (ANSI cyan when active).
+     */
     void updateBackground() {
         TerminalEmulator emulator = terminalView.mEmulator;
         int[] colors = emulator != null ? emulator.mColors.mCurrentColors : TerminalColors.COLOR_SCHEME.mDefaultColors;
-        getWindow().getDecorView().setBackgroundColor(colors[TextStyle.COLOR_INDEX_BACKGROUND]);
+        int background = colors[TextStyle.COLOR_INDEX_BACKGROUND];
+        getWindow().getDecorView().setBackgroundColor(background);
+        boolean light = ColorUtils.calculateLuminance(background) > 0.5;
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(light);
+        bars.setAppearanceLightNavigationBars(light);
+        extraKeys.setColors(colors[TextStyle.COLOR_INDEX_FOREGROUND], colors[6]);
         terminalView.invalidate();
     }
 

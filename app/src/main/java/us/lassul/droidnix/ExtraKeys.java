@@ -34,8 +34,6 @@ final class ExtraKeys extends GridLayout {
     static final String DEFAULT_KEYS = "[['ESC','/',{key: '-', popup: '|'},'HOME','UP','END','PGUP'],"
         + " ['TAB','CTRL','ALT','LEFT','DOWN','RIGHT','PGDN']]";
 
-    private static final int TEXT_COLOR = 0xFFFFFFFF;
-    private static final int ACTIVE_TEXT_COLOR = 0xFF80DEEA;
     private static final int PRESSED_COLOR = 0xFF7F7F7F;
     /** Upstream's delay between the repeats of a held key. */
     private static final int REPEAT_DELAY = 80;
@@ -110,14 +108,14 @@ final class ExtraKeys extends GridLayout {
     }
 
     /** CTRL, ALT, SHIFT or FN: active for the next key, or locked. */
-    private static final class Modifier {
+    private final class Modifier {
         boolean active, locked;
         final List<Button> buttons = new ArrayList<>();
 
         void set(boolean active, boolean locked) {
             this.active = active;
             this.locked = locked;
-            for (Button button : buttons) button.setTextColor(active ? ACTIVE_TEXT_COLOR : TEXT_COLOR);
+            for (Button button : buttons) button.setTextColor(active ? activeTextColor : textColor);
         }
     }
 
@@ -128,11 +126,20 @@ final class ExtraKeys extends GridLayout {
     private boolean longPressed;
     private PopupWindow popup;
     private boolean allCaps;
+    private int textColor, activeTextColor;
 
     ExtraKeys(TerminalActivity activity) {
         super(activity);
         this.activity = activity;
         for (String name : new String[]{"CTRL", "ALT", "SHIFT", "FN"}) modifiers.put(name, new Modifier());
+    }
+
+    /** The text color of the keys, and of active modifiers. */
+    void setColors(int text, int active) {
+        textColor = text;
+        activeTextColor = active;
+        for (int i = 0; i < getChildCount(); i++) ((Button) getChildAt(i)).setTextColor(text);
+        for (Modifier modifier : modifiers.values()) modifier.set(modifier.active, modifier.locked);
     }
 
     /** Shows the keys of the extra-keys property; returns the number of rows. */
@@ -177,7 +184,7 @@ final class ExtraKeys extends GridLayout {
         Button button = new Button(getContext(), null, android.R.attr.buttonBarButtonStyle);
         button.setText(text);
         button.setAllCaps(allCaps);
-        button.setTextColor(TEXT_COLOR);
+        button.setTextColor(textColor);
         button.setPadding(0, 0, 0, 0);
         button.setMinWidth(0);
         button.setMinimumWidth(0);

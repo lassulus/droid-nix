@@ -51,8 +51,12 @@ under "More details").
 `~/.droid-nix/colors-light.properties`. `TerminalActivity.loadColors` reads
 `colors-light.properties` when the night bits of `uiMode` are
 `UI_MODE_NIGHT_NO` and the file exists, else `colors.properties`, into
-`TerminalColors.COLOR_SCHEME`, resets the colors of all sessions and paints
-the window behind the system bars with the background. The activity has
+`TerminalColors.COLOR_SCHEME`, resets the colors of all sessions and calls
+`updateBackground`. That paints the window behind the system bars with the
+background, gives the bars dark icons when the background is light
+(luminance above 0.5) and the extra keys the foreground as text color, ANSI
+cyan (`color6`) for active modifiers. It also runs when the shown session
+changes or a program changes its colors. The activity has
 `uiMode` in `configChanges`, so a switch of the system theme does not
 recreate it: `onConfigurationChanged` calls `loadColors` when the night bits
 changed. The dialogs and menus follow the system theme on their own
