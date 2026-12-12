@@ -34,6 +34,7 @@ public final class App extends Application {
         AmServer.start(this);
         AudioPipe.start(this);
         Dns.start(this);
+        Zone.start(this);
         // Termux:API sends its results with this context.
         ResultReturner.setContext(this);
     }

@@ -39,6 +39,7 @@ under "More details").
 | `Shell` | the environment, the login, `#!` scripts |
 | `AmServer` | droid-nix-am's socket server (`files/am.sock`) |
 | `Dns` | the DNS servers of Android's default network in `files/resolv.conf` |
+| `Zone` | Android's time zone as the link `files/localtime` |
 | `OpenReceiver` | droid-nix-open, xdg-open |
 | `HomeDocumentsProvider` | the home directory in Android's Files app and file picker |
 | `RunCommandService`, `BackgroundCommand` | RUN_COMMAND, commands without a terminal |
