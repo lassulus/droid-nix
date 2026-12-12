@@ -80,6 +80,28 @@ VPN.
 - Until the app has written the file, the activation creates it with
   1.1.1.1 and 8.8.8.8. The bootstrap's `/etc` has those as a plain file.
 
+## Time zone
+
+With `time.timeZone` null, `/etc/localtime` links to `files/localtime`
+(`modules/time.nix`); with a zone set, to `/etc/zoneinfo/ZONE` as before.
+`Zone` makes `files/localtime` a symlink to `/etc/zoneinfo/ZONE` in
+`App.onCreate`, with `TimeZone.getDefault()`, and again on every
+`ACTION_TIMEZONE_CHANGED` broadcast (a receiver registered at runtime),
+with the zone from its `time-zone` extra: the process' default zone may be
+updated only after the broadcast. It creates the link under a temp name and
+renames it over the old one, so `/etc/localtime` never goes missing.
+
+- The app does not look for tzdata: the link's target is a path in the
+  session's view, which the launcher resolves like any other, through the
+  current generation's `/etc/zoneinfo`. A switch that changes tzdata
+  applies without the app.
+- glibc's `tzset` (which `localtime` calls) stats `/etc/localtime` each
+  time and rereads it when the file it reaches changed, so running
+  programs see a new zone at their next conversion.
+- A zone that tzdata does not have, or no link yet (an app older than this
+  module): the link dangles and glibc uses UTC, as with no zone before.
+- The bootstrap's `/etc` has no `localtime` (UTC until the first switch).
+
 ## Termux code
 
 From termux-app (pinned in `app/sources.json`) the build uses
