@@ -34,6 +34,6 @@
     experimental-features = nix-command flakes
   '';
 
-  # Set your time zone
+  # Pin the time zone; without it, droid-nix follows the phone's
   #time.timeZone = "Europe/Berlin";
 }

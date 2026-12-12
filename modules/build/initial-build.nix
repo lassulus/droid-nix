@@ -54,6 +54,7 @@ in
       "services".enable = false;
       "protocols".enable = false;
       "zoneinfo".enable = false;
+      "localtime".enable = false;
       "ssl/certs/ca-bundle.crt".enable = false;
       "pki/tls/certs/ca-bundle.crt".enable = false;
     };

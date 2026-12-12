@@ -105,6 +105,20 @@ use fixed servers:
 
 How it works: [The app](dev/app.md#dns).
 
+## Time zone
+
+Without `time.timeZone`, droid-nix uses the same time zone as Android and
+follows it when it changes, in the settings or automatically after
+travelling. Running programs pick up the new zone at their next time
+conversion, without a new session. A zone that droid-nix's tzdata does not
+know shows as UTC. To pin a zone:
+
+```nix
+  time.timeZone = "Europe/Berlin";
+```
+
+How it works: [The app](dev/app.md#time-zone).
+
 ## Building on the phone
 
 Most packages come from cache.nixos.org, so a switch only builds a few small
