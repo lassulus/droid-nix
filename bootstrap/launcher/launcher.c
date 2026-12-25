@@ -1426,6 +1426,15 @@ static void sigsys_handler(int sig, siginfo_t *si, void *ctx)
 		out(2, "\n");
 	}
 
+	// A trap on a syscall from our own stub is Android's filter: it does not
+	// know the syscall (older Android versions trap statx, openat2, ...).
+	// Reissuing it would trap again, without end.
+	uintptr_t pc = (uintptr_t)si->si_call_addr;
+	if (pc >= (uintptr_t)allow_start && pc < (uintptr_t)allow_end) {
+		r[0] = (unsigned long)-ENOSYS;
+		return;
+	}
+
 	// The new image is started by re-exec'ing the loader with the guest
 	// target path; it canonicalises the path itself against the same cwd.
 	if (nr == SYS_execve)
