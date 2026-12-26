@@ -73,7 +73,8 @@ public final class TerminalService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         // Also for every startForegroundService (RunCommandService).
         startForeground(NOTIFICATION_ID, notification());
-        String action = intent != null ? intent.getAction() : null;
+        // No intent: Android killed the app, for memory for example, and restarts the service.
+        String action = intent != null ? intent.getAction() : ACTION_BOOT;
         if (ACTION_STOP.equals(action)) {
             if (activity != null) activity.finish();
             for (TerminalSession session : sessions) session.finishIfRunning();
@@ -90,7 +91,7 @@ public final class TerminalService extends Service {
             booted = true;
             runInBackground(Shell.login(this, "true"), null, null, null);
         }
-        return START_NOT_STICKY;
+        return BootReceiver.hasGeneration(this) ? START_STICKY : START_NOT_STICKY;
     }
 
     /**

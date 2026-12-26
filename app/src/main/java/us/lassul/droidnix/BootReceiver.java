@@ -19,9 +19,13 @@ public final class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
-        // The link to the active generation (modules/build/activation.nix); its target is in the launcher's /nix.
-        if (!Files.isSymbolicLink(new File(Shell.usr(context), "nix/var/nix/profiles/droid-nix").toPath())) return;
+        if (!hasGeneration(context)) return;
         context.startForegroundService(new Intent(TerminalService.ACTION_BOOT).setClass(context, TerminalService.class));
+    }
+
+    static boolean hasGeneration(Context context) {
+        // The link to the active generation (modules/build/activation.nix); its target is in the launcher's /nix.
+        return Files.isSymbolicLink(new File(Shell.usr(context), "nix/var/nix/profiles/droid-nix").toPath());
     }
 
 }
