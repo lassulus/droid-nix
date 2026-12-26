@@ -134,12 +134,13 @@
             android:exported="false" />
 
         <!-- Starts TerminalService (specialUse, which Android 15 allows from
-             BOOT_COMPLETED) for the services. -->
+             BOOT_COMPLETED) for the services. An app update stops them too. -->
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
