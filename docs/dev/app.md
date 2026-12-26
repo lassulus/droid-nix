@@ -43,7 +43,7 @@ under "More details").
 | `OpenReceiver` | droid-nix-open, xdg-open |
 | `HomeDocumentsProvider` | the home directory in Android's Files app and file picker |
 | `RunCommandService`, `BackgroundCommand` | RUN_COMMAND, commands without a terminal |
-| `BootReceiver` | starts the services (a login without a session) at boot |
+| `BootReceiver` | starts the services (a login without a session) at boot and after an app update |
 
 ## Colors
 
