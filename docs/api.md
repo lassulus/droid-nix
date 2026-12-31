@@ -82,3 +82,36 @@ debugging on again (the "Wireless debugging" tile under Quick Settings
 developer tiles makes this one tap) and run `droid-nix-adb-connect`.
 Every program in droid-nix can use the pairing key `~/.android/adbkey`;
 **Forget** droid-nix@localhost under Paired devices revokes it.
+
+## Bluetooth serial devices
+
+Printers, OBD adapters, microcontrollers and other devices with a Bluetooth
+Classic serial port (SPP): pair the device in Android's Bluetooth settings,
+add to `~/.config/droid-nix/droid-nix.nix`
+
+```nix
+  android-integration.bluetooth-serial.enable = true;
+```
+
+and run `droid-nix switch`. Then stdin and stdout of
+
+```sh
+droid-nix-bluetooth-serial 00:11:22:33:44:55
+```
+
+are the serial port. On the first call Android asks for the permission
+"Nearby devices"; allow it and run the command again.
+
+The connection stays open after the end of the input, until the command is
+stopped or the device disconnects, because the device may still be working
+on what it got. A second call for the same device waits for the first.
+
+To reach the device over the network, let socat run the command for each
+connection, and close it 10 seconds after the end of the input:
+
+```sh
+socat -t 10 TCP-LISTEN:9100,fork,reuseaddr,range=192.168.1.0/24 \
+  EXEC:"droid-nix-bluetooth-serial 00:11:22:33:44:55"
+```
+
+There is no login on that port: everyone in `range` can use the device.
