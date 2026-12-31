@@ -20,6 +20,8 @@ let
     install -D ${pkgs.android-tools}/bin/adb $out/bin/adb
   '';
   adb-connect = pkgs.callPackage ../../pkgs/android-integration/adb-connect.nix { inherit adb; };
+  bluetooth-serial =
+    pkgs.callPackage ../../pkgs/android-integration/bluetooth-serial.nix { inherit androidApp; };
 in
 {
 
@@ -53,6 +55,10 @@ in
         that use Android APIs through the droid-nix app.
       '';
     };
+
+    bluetooth-serial.enable = lib.mkEnableOption ''
+      a `droid-nix-bluetooth-serial ADDRESS` command that connects stdin and
+      stdout to the serial port (SPP) of a paired Bluetooth device'';
 
     open.enable = lib.mkOption {
       type = lib.types.bool;
@@ -148,6 +154,7 @@ in
       (lib.optionals cfg.adb.enable [ adb adb-connect ]) ++
       (ifD cfg.am.enable termux-am) ++
       (ifD cfg.api.enable termux-api) ++
+      (ifD cfg.bluetooth-serial.enable bluetooth-serial) ++
       (ifD cfg.setup-storage.enable termux-tools.setup_storage) ++
       (ifD cfg.open.enable termux-tools.open) ++
       (ifD cfg.open-url.enable termux-tools.open_url) ++

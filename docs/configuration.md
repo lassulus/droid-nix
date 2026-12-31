@@ -46,6 +46,7 @@ not pull in home-manager itself.
 | `wake-lock`, `wake-unlock` | `droid-nix-wake-lock`, `droid-nix-wake-unlock` |
 | `xdg-open` | `xdg-open` (runs `droid-nix-open`) |
 | `adb` | `adb`, `droid-nix-adb-connect` ([adb to the phone itself](api.md#adb-to-the-phone-itself)) |
+| `bluetooth-serial` | `droid-nix-bluetooth-serial` ([Bluetooth serial devices](api.md#bluetooth-serial-devices)) |
 
 `android-integration.wakeLock.enable` takes the wake lock at every login and
 at boot.
